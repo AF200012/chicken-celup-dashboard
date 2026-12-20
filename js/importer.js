@@ -75,6 +75,7 @@
    * opts.abaikanTanggalSetelah: tanggal terakhir yang boleh diimpor (default hari ini).
    */
   function parseRekapHarian(rows, opts) {
+    if (!CC) CC = root.CC;
     opts = opts || {};
     var tarif = opts.tarif || function (t) { return t < '2026-09-01' ? 70000 : 85000; };
 

@@ -70,6 +70,7 @@
   function bool(v) { return v === true || v === 'TRUE' || v === 'true' || v === 1 || v === '1'; }
 
   function Service(store, opts) {
+    if (!CC) CC = root.CC; // Apps Script: calc dimuat terpisah
     this.store = store;
     this.today = (opts && opts.today) || function () { return new Date().toISOString().slice(0, 10); };
   }
