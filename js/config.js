@@ -3,5 +3,5 @@
  * Kosongkan apiUrl untuk menjalankan mode demo (data hanya di perangkat).
  */
 window.CC_CONFIG = {
-  apiUrl: ''
+  apiUrl: 'https://script.google.com/macros/s/AKfycbwfu0pVfqCgAytipAcKiIMCfH7yRC7aIoW2SlJ_9vQvPVPORHKLBC5jrLTZKmS1Uy_p/exec'
 };

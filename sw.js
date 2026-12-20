@@ -1,6 +1,6 @@
 /* Service worker: menyimpan file aplikasi agar cepat dibuka & tetap tampil saat sinyal lemah.
    Data (API) selalu diambil langsung dari server, tidak pernah di-cache. */
-var VERSION = 'cc-v1';
+var VERSION = 'cc-v2';
 var ASSETS = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'js/config.js', 'js/vendor/chart.umd.min.js',
   'js/calc.js', 'js/service.js', 'js/memstore.js', 'js/importer.js', 'js/api.js', 'js/ui.js', 'js/app.js',
   'js/views-harian.js', 'js/views-laporan.js', 'js/views-pengaturan.js', 'icons/icon-192.png', 'icons/icon-512.png'];
