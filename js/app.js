@@ -25,7 +25,6 @@
   App.reportData = function (from) {
     var today = App.today();
     var start = from || CC.monthKey(CC.addDays(today, -400)) + '-01';
-    if (App._report && App._report.from <= start) return Promise.resolve(App._report);
     return Api.call('reportData', { from: start, to: today }).then(function (d) { App._report = d; return d; });
   };
   App.err = function (e) { UI.toast((e && e.message) || 'Terjadi kesalahan.', 'err'); };
@@ -67,12 +66,29 @@
     }
   };
 
-  var current = null;
+  var current = null, currentName = null;
+  // Data server berubah setelah halaman ditampilkan dari cache perangkat: gambar ulang halaman yang aman.
+  var staleTimer = null;
+  Api.onStale = function (action) {
+    clearTimeout(staleTimer);
+    staleTimer = setTimeout(function () {
+      var p = action === 'bootstrap' ? Api.call('bootstrap').then(function (b) { App.boot = b; }) : Promise.resolve();
+      p.then(function () {
+        if (!current || currentName === 'input' || currentName === 'pengaturan') return;
+        if (document.querySelector('.modal-bg')) return;
+        var a = document.activeElement;
+        if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;
+        var y = window.scrollY;
+        current.render(UI.$('#view'), parseHash().params);
+        setTimeout(function () { window.scrollTo(0, y); }, 0);
+      }).catch(function () { /* abaikan */ });
+    }, 250);
+  };
   function route() {
     var r = parseHash();
     var v = App.views[r.view] || App.views.dashboard;
     if (current && current.leave) { try { current.leave(); } catch (e) { /* abaikan */ } }
-    current = v;
+    current = v; currentName = App.views[r.view] ? r.view : 'dashboard';
     UI.$$('[data-nav]').forEach(function (a) {
       var on = a.getAttribute('data-nav') === r.view ||
         (a.getAttribute('data-nav') === 'lainnya' && ['riwayat', 'mingguan', 'bulanan', 'pengaturan', 'lainnya'].indexOf(r.view) >= 0);
@@ -114,6 +130,7 @@
     document.body.innerHTML = '<div class="app">' + navHtml() + '</div>';
     UI.loading(UI.$('#view'), 'Menyiapkan data…');
     UI.$$('[data-logout]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); App.logout(); }); });
+    if (!Api.demo && (parseHash().view === 'dashboard') && App.prefetchDashboard) App.prefetchDashboard();
     Api.call('bootstrap').then(function (b) {
       App.boot = b; App._report = null;
       window.removeEventListener('hashchange', route);

@@ -78,13 +78,14 @@ function doPost(e) {
     if (action === 'backupNow') return json_({ ok: true, data: { file: backupNow_() } });
 
     var isRead = ['bootstrap', 'getDay', 'listDays', 'listExpenses', 'payrollMonth', 'rents', 'reportData', 'listLog'].indexOf(action) >= 0;
+    if (isRead) return readCached_(action, req.payload || {});
     var lock = LockService.getScriptLock();
     if (!isRead && !lock.tryLock(25000)) return json_({ ok: false, code: 'BUSY', error: 'Server sedang menyimpan data lain. Coba lagi sebentar.' });
     try {
       var store = new SheetStore_();
       var svc = new CCService.Service(store, { today: today_ });
       var data = svc.handle(action, req.payload || {});
-      if (!isRead) store.flush();
+      if (!isRead) { store.flush(); bumpDataVersion_(); }
       return json_({ ok: true, data: data });
     } finally {
       if (!isRead) lock.releaseLock();
@@ -95,6 +96,52 @@ function doPost(e) {
     return json_({ ok: false, code: validation ? 'VALIDATION' : 'ERROR',
       error: validation ? err.message : 'Terjadi kesalahan di server: ' + (err && err.message || err) });
   }
+}
+
+// ======================= cache baca (CacheService) =======================
+// Hasil aksi baca disimpan di cache server sampai data berubah. Setiap penyimpanan lewat API,
+// edit manual di sheet (onEdit) dan menu "Siapkan database" menaikkan DATA_VER sehingga cache lama tidak dipakai.
+var CACHE_CHUNK = 45000, CACHE_TTL = 21600;
+function dataVersion_() { return props_().getProperty('DATA_VER') || '0'; }
+function bumpDataVersion_() { try { props_().setProperty('DATA_VER', Date.now().toString(36) + Math.random().toString(36).slice(2, 6)); } catch (e) { /* abaikan */ } }
+function onEdit() { bumpDataVersion_(); }
+function cacheKey_(action, payload) {
+  var raw = action + '|' + JSON.stringify(payload) + '|' + today_();
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
+  return 'R' + dataVersion_() + ':' + Utilities.base64Encode(d);
+}
+function cacheGet_(key) {
+  try {
+    var c = CacheService.getScriptCache();
+    var n = Number(c.get(key));
+    if (!n) return null;
+    var keys = [];
+    for (var i = 0; i < n; i++) keys.push(key + ':' + i);
+    var m = c.getAll(keys), s = '';
+    for (var j = 0; j < keys.length; j++) { if (m[keys[j]] == null) return null; s += m[keys[j]]; }
+    return s;
+  } catch (e) { return null; }
+}
+function cachePut_(key, s) {
+  try {
+    var n = Math.max(1, Math.ceil(s.length / CACHE_CHUNK));
+    if (n > 60) return;
+    var parts = {};
+    for (var i = 0; i < n; i++) parts[key + ':' + i] = s.substr(i * CACHE_CHUNK, CACHE_CHUNK);
+    var c = CacheService.getScriptCache();
+    c.putAll(parts, CACHE_TTL);
+    c.put(key, String(n), CACHE_TTL);
+  } catch (e) { /* cache opsional */ }
+}
+function readCached_(action, payload) {
+  var key = cacheKey_(action, payload);
+  var hit = cacheGet_(key);
+  if (hit != null) return ContentService.createTextOutput('{"ok":true,"data":' + hit + '}').setMimeType(ContentService.MimeType.JSON);
+  var svc = new CCService.Service(new SheetStore_(), { today: today_ });
+  var s = JSON.stringify(svc.handle(action, payload));
+  if (s === undefined) s = 'null';
+  cachePut_(key, s);
+  return ContentService.createTextOutput('{"ok":true,"data":' + s + '}').setMimeType(ContentService.MimeType.JSON);
 }
 
 function json_(o) {
@@ -269,6 +316,7 @@ function formatSheet_(sh, head, rows) {
 }
 
 function setupDatabase_() {
+  bumpDataVersion_();
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   props_().setProperty('SPREADSHEET_ID', ss.getId());
   ss.setSpreadsheetTimeZone(APP.TZ);

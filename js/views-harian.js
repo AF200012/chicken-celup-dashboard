@@ -30,12 +30,18 @@
   }
   var dashState = { period: 'month', custom: null };
 
+  function dashboardData() {
+    return Promise.all([App.reportData(), Api.call('rents', {}), Api.call('payrollMonth', { bulan: CC.monthKey(App.today()) }),
+      Api.call('payrollMonth', { bulan: CC.monthKey(CC.addDays(CC.monthKey(App.today()) + '-01', -1)) })]);
+  }
+  /** Dipanggil saat aplikasi dibuka: data dashboard diminta bersamaan dengan data awal. */
+  App.prefetchDashboard = function () { dashboardData().catch(function () { /* ditangani saat halaman dibuka */ }); };
+
   App.views.dashboard = {
     title: 'Dashboard',
     render: function (el) {
       UI.loading(el);
-      Promise.all([App.reportData(), Api.call('rents', {}), Api.call('payrollMonth', { bulan: CC.monthKey(App.today()) }),
-        Api.call('payrollMonth', { bulan: CC.monthKey(CC.addDays(CC.monthKey(App.today()) + '-01', -1)) })])
+      dashboardData()
         .then(function (r) { drawDashboard(el, r[0], r[1], r[2].periods.concat(r[3].periods)); })
         .catch(function (e) { UI.errorBox(el, e, function () { App.views.dashboard.render(el); }); });
     }

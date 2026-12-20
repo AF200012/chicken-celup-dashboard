@@ -47,7 +47,11 @@ const ctx = {
     formatDate: (d, tz, f) => { const w = new Date(d.getTime() + 7 * 3600000).toISOString(); return f === 'HH.mm' ? w.slice(11, 13) + '.' + w.slice(14, 16) : (f === 'yyyy-MM-dd' ? w.slice(0, 10) : w.slice(0, 19)); }
   },
   ContentService: { createTextOutput: (s) => ({ s, setMimeType() { return JSON.parse(s); } }), MimeType: { JSON: 'json' } },
-  ScriptApp: { getProjectTriggers: () => [] }, DriveApp: {}
+  ScriptApp: { getProjectTriggers: () => [] }, DriveApp: {},
+  CacheService: (() => { const m = {}; let hits = 0; const c = {
+    get: k => { if (k in m) hits++; return k in m ? m[k] : null; }, put: (k, v) => { m[k] = String(v); },
+    getAll: ks => { const o = {}; ks.forEach(k => { if (k in m) o[k] = m[k]; }); return o; },
+    putAll: o => Object.assign(m, o), hits: () => hits }; return { getScriptCache: () => c }; })()
 };
 ctx.globalThis = ctx;
 vm.createContext(ctx);
@@ -103,6 +107,18 @@ t('impor historis lewat API', () => {
   const rep = call('reportData', { from: '2026-10-01', to: '2026-10-31' }, token).data;
   const s = ctx.CC.summarize(rep, '2026-10-01', '2026-10-31');
   assert.strictEqual(s.omzet, 9325000); assert.strictEqual(s.items, 737); assert.strictEqual(s.bebanSewa, 800000);
+});
+t('cache baca: hasil sama dari cache, berubah setelah simpan / edit manual', () => {
+  const c = ctx.CacheService.getScriptCache();
+  const a = call('listExpenses', { from: '2026-12-01', to: '2026-12-31' }, token);
+  const h0 = c.hits();
+  const b = call('listExpenses', { from: '2026-12-01', to: '2026-12-31' }, token);
+  assert.ok(c.hits() > h0, 'harus kena cache'); assert.deepStrictEqual(a, b);
+  const w = call('saveExpense', { expense: { tanggal: '2026-12-05', kategori: 'Operasional', nominal: 12000, keterangan: 'gas elpiji' } }, token);
+  assert.ok(w.ok, w.error);
+  const d = call('listExpenses', { from: '2026-12-01', to: '2026-12-31' }, token);
+  assert.strictEqual(d.data.length, a.data.length + 1);
+  const ver = props.DATA_VER; ctx.onEdit(); assert.notStrictEqual(props.DATA_VER, ver);
 });
 t('logout membuat token tidak berlaku', () => {
   assert.ok(call('logout', {}, token).ok);
