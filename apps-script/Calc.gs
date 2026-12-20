@@ -278,6 +278,45 @@
   }
   function tgl(s) { if (!s) return ''; var p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
   function bulanLabel(ym) { return BULAN[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4); }
+  // ---------- perkiraan laba harian ----------
+  function liburList(settings) {
+    return String((settings && settings.hari_libur) || 'Jumat,Minggu').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  /** Jumlah hari kerja terjadwal dalam sebulan (semua hari kecuali hari libur reguler, mis. Jumat & Minggu). */
+  function hariJadwalBuka(ym, libur) {
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7), n = daysInMonth(y, m), c = 0;
+    for (var d = 1; d <= n; d++) if (libur.indexOf(dayName(ym + '-' + pad(d))) < 0) c++;
+    return c;
+  }
+  /**
+   * Perkiraan laba per hari buka = margin hari itu − upah harian − jatah sewa per hari kerja.
+   * Jatah sewa = sewa bulan itu ÷ jumlah hari kerja terjadwal bulan itu (asumsi libur reguler).
+   * opt: { settings, upah (Rp/hari, total semua pekerja), rents (opsional, nominal sewa per bulan) }
+   * Pengeluaran operasional & lain-lain tidak ikut dipotong.
+   */
+  function estimasiLaba(day, opt) {
+    var st = opt.settings || {};
+    var libur = liburList(st);
+    var ym = monthKey(day.tanggal);
+    var sewaBulan = num(st.sewa_bulanan);
+    (opt.rents || []).forEach(function (r) { if (r.bulan === ym && num(r.nominal) > 0) sewaBulan = num(r.nominal); });
+    if (st.sewa_mulai && ym < st.sewa_mulai) sewaBulan = 0;
+    var hk = hariJadwalBuka(ym, libur) || 1;
+    var t = dayTotals(day);
+    var upah = opt.upah != null ? num(opt.upah) : num(st.upah_harian);
+    var sewa = Math.round(sewaBulan / hk);
+    return { tanggal: day.tanggal, margin: t.margin, upah: upah, sewa: sewa, hariKerjaBulan: hk, laba: t.margin - upah - sewa };
+  }
+  function estimasiLabaPeriode(data, from, to, opt) {
+    opt = Object.assign({ settings: data.settings, rents: data.rents }, opt || {});
+    var list = (data.days || []).filter(function (d) { return d.status === 'BUKA' && d.tanggal >= from && d.tanggal <= to; })
+      .sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; })
+      .map(function (d) { return estimasiLaba(d, opt); });
+    var tot = list.reduce(function (a, x) { a.margin += x.margin; a.upah += x.upah; a.sewa += x.sewa; a.laba += x.laba; return a; }, { margin: 0, upah: 0, sewa: 0, laba: 0 });
+    tot.hari = list.length; tot.rata = list.length ? tot.laba / list.length : 0;
+    return { list: list, total: tot };
+  }
+
   /** 'DD/MM/YYYY' -> 'YYYY-MM-DD' (null bila tidak valid) */
   function parseTgl(s) {
     var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s).trim());
@@ -294,7 +333,8 @@
     dayTotals: dayTotals, payrollPeriods: payrollPeriods, payrollPeriodOf: payrollPeriodOf,
     wageExpense: wageExpense, rentExpense: rentExpense, rentStatus: rentStatus, rentDue: rentDue,
     summarize: summarize, decliningProducts: decliningProducts, groupBy: groupBy,
-    rupiah: rupiah, angka: angka, tgl: tgl, bulanLabel: bulanLabel, parseTgl: parseTgl
+    rupiah: rupiah, angka: angka, tgl: tgl, bulanLabel: bulanLabel, parseTgl: parseTgl,
+    hariJadwalBuka: hariJadwalBuka, estimasiLaba: estimasiLaba, estimasiLabaPeriode: estimasiLabaPeriode
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CC = api;

@@ -237,3 +237,8 @@ table.t tr.sub td { color: var(--muted); }
 .print-head { display: none; margin-bottom: 12px; }
 .card h2 > svg { width: 20px; height: 20px; flex: none; color: var(--brand-dark); }
 table.t td.r, table.t th.r { white-space: nowrap; }
+@media (max-width: 480px) {
+  .sumbar { gap: 8px; padding: 10px 12px; }
+  .sumbar .s b { font-size: 13px; }
+  .sumbar .btn { padding-left: 14px; padding-right: 14px; }
+}

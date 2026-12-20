@@ -162,4 +162,15 @@ if (rekap) {
     assert.strictEqual(s.store.all('Transaksi_Harian').length, 84);
   });
 }
+t('perkiraan laba harian: margin − upah − sewa ÷ hari kerja terjadwal', () => {
+  assert.strictEqual(CC.hariJadwalBuka('2026-12', ['Jumat', 'Minggu']), 23);
+  assert.strictEqual(CC.hariJadwalBuka('2026-02', ['Jumat', 'Minggu']), 20);
+  const st = { sewa_bulanan: 800000, upah_harian: 85000, hari_libur: 'Jumat,Minggu', sewa_mulai: '2026-08' };
+  const e = CC.estimasiLaba({ tanggal: '2026-12-19', items: [{ pcs: 30, harga_jual: 16000, hpp: 9000 }] }, { settings: st });
+  assert.strictEqual(e.margin, 210000); assert.strictEqual(e.sewa, 34783); assert.strictEqual(e.laba, 210000 - 85000 - 34783);
+  const p = CC.estimasiLabaPeriode({ settings: st, days: [
+    { tanggal: '2026-12-18', status: 'TUTUP', items: [] },
+    { tanggal: '2026-12-19', status: 'BUKA', items: [{ pcs: 10, harga_jual: 10000, hpp: 5000 }] }] }, '2026-12-01', '2026-12-31', { upah: 85000 });
+  assert.strictEqual(p.total.hari, 1); assert.strictEqual(p.list[0].laba, 50000 - 85000 - 34783);
+});
 console.log(pass + ' uji lulus');
